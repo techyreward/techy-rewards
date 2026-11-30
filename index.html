@@ -1015,6 +1015,50 @@
         // ==================== TELEGRAM USER, DEVICE & REFERRAL EXTRACTION ====================
         let currentTelegramUser = null;
         let startParamRef = null;
+        let activeInfluencerCampaign = null;
+
+        function extractInfluencerCode(rawParam) {
+            let candidate = rawParam || '';
+            if (!candidate) {
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    candidate = params.get('inf') || params.get('startapp') || params.get('start') || '';
+                } catch (_) {
+                    candidate = '';
+                }
+            }
+            candidate = String(candidate).trim();
+            if (/^inf_[a-zA-Z0-9_-]+$/i.test(candidate)) {
+                return candidate.toLowerCase();
+            }
+            return null;
+        }
+
+        async function loadInfluencerCampaignIfPresent() {
+            const infCode = extractInfluencerCode(telegramData?.start_param);
+            if (!infCode) return null;
+            try {
+                const snap = await db.collection('influencerLinks').doc(infCode).get();
+                if (!snap.exists) return null;
+                const data = snap.data() || {};
+                if (data.active === false) return null;
+                if (String(data.influencerUserId || '') === String(activeAccountId)) return null;
+                if (data.influencerDeviceId && String(data.influencerDeviceId) === String(currentDeviceId)) return null;
+
+                activeInfluencerCampaign = {
+                    code: infCode,
+                    offerId: String(data.offerId || ''),
+                    influencerUserId: String(data.influencerUserId || ''),
+                    influencerName: String(data.influencerName || ''),
+                    userReward: Number(data.userReward || 0),
+                    influencerCommission: Number(data.influencerCommission || 0)
+                };
+                return activeInfluencerCampaign;
+            } catch (err) {
+                console.warn('Influencer campaign load note:', err.message);
+                return null;
+            }
+        }
         const DEVICE_STORAGE_KEY = 'techy_device_id';
         let currentDeviceId = '';
         let currentDeviceHash = '';
@@ -1032,6 +1076,9 @@
             }
             candidate = String(candidate).trim();
             if (!candidate) return null;
+            if (/^inf_/i.test(candidate)) {
+                return null;
+            }
             if (/^ref_?/i.test(candidate)) {
                 const parsed = candidate.replace(/^ref_?/i, '').trim();
                 return parsed || null;
@@ -1854,6 +1901,18 @@
                 persistOffersCache(liveOffers);
                 renderTasks();
                 renderMyOffers();
+                if (activeInfluencerCampaign && !window.__openedInfOfferOnce) {
+                    const targetInfOffer = liveOffers.find(
+                        (o) => String(o.id) === String(activeInfluencerCampaign.offerId)
+                    );
+                    if (targetInfOffer) {
+                        window.__openedInfOfferOnce = true;
+                        if (targetInfOffer.category && targetInfOffer.category !== currentOfferCategoryFilter) {
+                            switchOfferCategoryFilter(targetInfOffer.category);
+                        }
+                        openTaskDetail(targetInfOffer.id);
+                    }
+                }
             }, (err) => {
                 console.warn('offers listener:', err.message);
                 offersLoaded = true;
@@ -2092,15 +2151,23 @@
                 );
                 const refReward = Number(offer.referralUserReward || 0);
                 const baseReward = Number(offer.baseReward ?? offer.reward ?? 0);
+                const matchesInfCampaign = Boolean(
+                    activeInfluencerCampaign &&
+                    String(activeInfluencerCampaign.offerId) === String(offer.id) &&
+                    status === 'available'
+                );
                 const effectiveReward = (ut.offerSnapshot && ut.offerSnapshot.reward !== undefined && status !== 'available')
                     ? Number(ut.offerSnapshot.reward)
-                    : ((isReferredUser && refReward > 0) ? refReward : baseReward);
+                    : (matchesInfCampaign
+                        ? Number(activeInfluencerCampaign.userReward)
+                        : ((isReferredUser && refReward > 0) ? refReward : baseReward));
                 const trackingMessages = Array.isArray(baseTask.trackingMessages)
                     ? baseTask.trackingMessages
                     : (baseTask.trackingMessage ? [{ text: baseTask.trackingMessage, checked: Boolean(baseTask.trackingChecked) }] : []);
                 return {
                     ...offer,
                     reward: effectiveReward,
+                    excludeFromReferral: Boolean(offer.excludeFromReferral || matchesInfCampaign || ut.influencerCode),
                     isPrime,
                     hasInstallTracking,
                     installTracked: Boolean(ut.installTracked === true || ut.installStatus === 'tracked'),
@@ -2239,6 +2306,7 @@
                 hydrateInstantCache(activeAccountId);
 
                 await resolveAndBindDeviceAccount();
+                await loadInfluencerCampaignIfPresent();
 
                 if (activeAccountId !== auth.currentUser.uid) {
                     throw new Error("Account ID mismatch");
@@ -2880,6 +2948,13 @@
                 );
             }
 
+            if (/\{device_id\}/i.test(formattedUrl)) {
+                formattedUrl = formattedUrl.replace(
+                    /\{device_id\}/gi,
+                    encodeURIComponent(currentDeviceId || '')
+                );
+            }
+
             if (hasClickPlaceholder) {
                 return { trackingId, url: formattedUrl };
             }
@@ -2928,6 +3003,10 @@
 
             const { trackingId, url: trackedUrl } = buildTrackingOfferUrl(task.link, task.id);
 
+            const infForThisOffer = (activeInfluencerCampaign && String(activeInfluencerCampaign.offerId) === String(task.id))
+                ? activeInfluencerCampaign
+                : null;
+
             const startedRecord = {
                 userId: activeAccountId,
                 openedByTelegramId: openerTelegramId,
@@ -2936,9 +3015,14 @@
                 offerId: task.id,
                 offerName: task.title,
                 affClickId: trackingId,
+                reward: Number(task.reward || 0),
+                excludeFromReferral: Boolean(task.excludeFromReferral || infForThisOffer),
+                influencerCode: infForThisOffer ? infForThisOffer.code : '',
+                influencerUserId: infForThisOffer ? infForThisOffer.influencerUserId : '',
+                influencerCommission: infForThisOffer ? Number(infForThisOffer.influencerCommission || 0) : 0,
                 status: 'started',
                 offerSnapshot: {
-                    title: task.title, desc: task.desc, category: task.category, isPrime: Boolean(task.isPrime), hasInstallTracking: Boolean(task.hasInstallTracking), excludeFromReferral: Boolean(task.excludeFromReferral), tag: task.tag,
+                    title: task.title, desc: task.desc, category: task.category, isPrime: Boolean(task.isPrime), hasInstallTracking: Boolean(task.hasInstallTracking), excludeFromReferral: Boolean(task.excludeFromReferral || infForThisOffer), tag: task.tag,
                     reward: Number(task.reward || 0), link: task.link || '#', logo: task.logo || '',
                     requireProof: Boolean(task.requireProof), collectMobile: Boolean(task.collectMobile), allowProofSubmission: Boolean(task.allowProofSubmission), customFieldLabel: String(task.customFieldLabel || ''), icon: task.icon, color: task.color,
                     conditions: Array.isArray(task.conditions) ? task.conditions : []
@@ -2968,6 +3052,11 @@
                     userName: activeDisplayName,
                     offerId: task.id,
                     offerName: task.title,
+                    reward: Number(task.reward || 0),
+                    excludeFromReferral: Boolean(task.excludeFromReferral || infForThisOffer),
+                    influencerCode: infForThisOffer ? infForThisOffer.code : '',
+                    influencerUserId: infForThisOffer ? infForThisOffer.influencerUserId : '',
+                    influencerCommission: infForThisOffer ? Number(infForThisOffer.influencerCommission || 0) : 0,
                     status: 'clicked',
                     date: formatNowDate(),
                     createdAt: FieldValue.serverTimestamp()
@@ -3117,7 +3206,11 @@
                         conditions: Array.isArray(task.conditions) ? task.conditions : []
                     },
                     category: task.category,
-                    excludeFromReferral: Boolean(task.excludeFromReferral),
+                    excludeFromReferral: Boolean(task.excludeFromReferral || (userTaskStatuses[task.id] && userTaskStatuses[task.id].influencerCode)),
+                    affClickId: (userTaskStatuses[task.id] && userTaskStatuses[task.id].affClickId) || '',
+                    influencerCode: (userTaskStatuses[task.id] && userTaskStatuses[task.id].influencerCode) || '',
+                    influencerUserId: (userTaskStatuses[task.id] && userTaskStatuses[task.id].influencerUserId) || '',
+                    influencerCommission: Number((userTaskStatuses[task.id] && userTaskStatuses[task.id].influencerCommission) || 0),
                     reward: Number(task.reward || 0),
                     status: 'Pending',
                     proofSummary: proofNote || `Completed ${task.title}${cleanedMobile ? ` (${cleanedMobile})` : ''}`,
