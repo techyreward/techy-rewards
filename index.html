@@ -205,7 +205,7 @@
                         Minimize
                     </button>
                 </div>
-                <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap()" class="relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
+                <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap(event)" class="relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
                     <video id="detailProcessVideo" controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
                     <div id="detailProcessIframeWrap" class="hidden relative w-full h-full overflow-hidden bg-black">
                         <iframe id="detailProcessIframe" class="w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -2812,13 +2812,15 @@
             if (!wrapEl) return;
 
             if (isProcessVideoExpanded) {
-                wrapEl.className = currentProcessVideoIsLandscape
-                    ? 'relative w-full aspect-video max-h-[70vh] rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out'
-                    : 'relative w-full h-[min(70vh,36rem)] rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out';
+                // Full-screen viewing mode: keep the entire portrait/landscape video visible
+                // and leave the browser's native pause, seek and volume controls available.
+                wrapEl.className = 'fixed inset-0 z-[110] w-screen h-[100dvh] max-h-none rounded-none bg-black overflow-hidden shadow-none border-0 flex items-center justify-center';
                 if (expandBtn) expandBtn.classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
             } else {
                 wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
                 if (expandBtn) expandBtn.classList.add('hidden');
+                document.body.style.overflow = '';
             }
         }
 
@@ -2834,8 +2836,10 @@
             applyProcessVideoSizeState();
         }
 
-        function handleVideoContainerTap() {
-            if (!isProcessVideoExpanded) {
+        function handleVideoContainerTap(event) {
+            if (isProcessVideoExpanded) return;
+            // Expand on the preview surface; native video controls remain usable.
+            if (!event || event.target.id === 'detailProcessVideo' || event.target.id === 'detailTaskVideoPlayerWrap') {
                 expandProcessVideoCard();
             }
         }
@@ -2871,6 +2875,7 @@
             currentProcessDriveId = getDriveFileId(cleanUrl);
             isProcessVideoExpanded = false;
             currentProcessVideoIsLandscape = false;
+            document.body.style.overflow = '';
             videoEl.pause();
             videoEl.removeAttribute('src');
             iframeEl.src = '';
