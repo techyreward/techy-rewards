@@ -201,10 +201,12 @@
                     <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center">
                         <i class="fa-solid fa-circle-play mr-2 text-emerald-600 text-sm"></i> Video Process Guide
                     </h4>
-                    <button type="button" id="detailProcessVideoExpandBtn" onclick="event.stopPropagation(); closeExpandedProcessVideo();" class="hidden fixed top-4 right-4 z-[112] w-11 h-11 rounded-full bg-white text-slate-900 text-xl font-black shadow-xl border border-slate-200 flex items-center justify-center" aria-label="Close video">
-                        ×
-                    </button>
                 </div>
+                <!-- Backdrop placed inside #taskDetailScreen at z-[90] so expanded video (z-[100]) & cut button (z-[110]) sit sharply ON TOP -->
+                <div id="detailProcessVideoBackdrop" onclick="closeExpandedProcessVideo()" class="hidden fixed inset-0 z-[90] bg-black/75"></div>
+                <button type="button" id="detailProcessVideoExpandBtn" onclick="event.stopPropagation(); closeExpandedProcessVideo();" class="hidden fixed top-4 right-4 z-[110] w-10 h-10 rounded-full bg-white text-slate-900 text-xl font-black shadow-2xl border border-slate-200 flex items-center justify-center" aria-label="Close video">
+                    ×
+                </button>
                 <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap(event)" class="relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
                     <video id="detailProcessVideo" controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
                     <div id="detailProcessIframeWrap" class="hidden relative w-full h-full overflow-hidden bg-black">
@@ -2824,29 +2826,19 @@
             const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             const expandBtn = document.getElementById('detailProcessVideoExpandBtn');
             const previewOverlay = document.getElementById('detailProcessPreviewOverlay');
+            const backdrop = document.getElementById('detailProcessVideoBackdrop');
             const videoEl = document.getElementById('detailProcessVideo');
-            const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
             const iframeEl = document.getElementById('detailProcessIframe');
             if (!wrapEl) return;
 
-            let backdrop = document.getElementById('detailProcessVideoBackdrop');
-            if (!backdrop) {
-                backdrop = document.createElement('div');
-                backdrop.id = 'detailProcessVideoBackdrop';
-                backdrop.className = 'hidden fixed inset-0 z-[109] bg-black/75 backdrop-blur-[2px]';
-                backdrop.setAttribute('aria-hidden', 'true');
-                backdrop.addEventListener('click', closeExpandedProcessVideo);
-                document.body.appendChild(backdrop);
-            }
-
             if (isProcessVideoExpanded) {
-                backdrop.classList.remove('hidden');
-                wrapEl.className = 'fixed z-[110] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-40px)] max-w-[520px] h-[min(72vh,680px)] rounded-[28px] bg-black overflow-hidden shadow-2xl border border-white/20';
+                if (backdrop) backdrop.classList.remove('hidden');
+                wrapEl.className = 'fixed z-[100] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-36px)] max-w-[460px] h-[min(74vh,640px)] rounded-[26px] bg-black overflow-hidden shadow-2xl border border-white/25';
                 if (expandBtn) expandBtn.classList.remove('hidden');
                 if (previewOverlay) previewOverlay.classList.add('hidden');
                 document.body.style.overflow = 'hidden';
 
-                // Start playback automatically upon expanding for every video type
+                // Start playback cleanly so pause, volume, and timeline controls remain sharp & visible
                 if (currentProcessYouTubeId && iframeEl) {
                     const autoUrl = getEmbedVideoUrl(currentProcessOriginalUrl, true);
                     if (autoUrl && iframeEl.src !== autoUrl) {
@@ -2856,13 +2848,12 @@
                     videoEl.play().catch(() => {});
                 }
             } else {
-                backdrop.classList.add('hidden');
+                if (backdrop) backdrop.classList.add('hidden');
                 wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
                 if (expandBtn) expandBtn.classList.add('hidden');
                 if (previewOverlay) previewOverlay.classList.remove('hidden');
                 document.body.style.overflow = '';
 
-                // Pause playback when closed back to compact preview
                 if (videoEl && !videoEl.paused) {
                     videoEl.pause();
                 }
