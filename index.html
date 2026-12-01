@@ -195,13 +195,13 @@
                 </div>
             </div>
 
-            <!-- Optional Offer Process Video Card (Clean Native Player, Moderate Expand on Click) -->
+            <!-- Optional Offer Process Video Card (Universal Preview -> Reference-Style Modal Box on Click for ALL Video Types) -->
             <div id="detailTaskVideoSection" class="hidden bg-white border border-slate-200/90 rounded-3xl p-4 space-y-2.5 shadow-sm shrink-0">
                 <div class="flex items-center justify-between">
                     <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center">
                         <i class="fa-solid fa-circle-play mr-2 text-emerald-600 text-sm"></i> Video Process Guide
                     </h4>
-                    <button type="button" id="detailProcessVideoExpandBtn" onclick="event.stopPropagation(); toggleProcessVideoExpand();" class="hidden fixed top-4 right-4 z-[112] w-11 h-11 rounded-full bg-white text-slate-900 text-xl font-black shadow-xl border border-slate-200" aria-label="Close video">
+                    <button type="button" id="detailProcessVideoExpandBtn" onclick="event.stopPropagation(); closeExpandedProcessVideo();" class="hidden fixed top-4 right-4 z-[112] w-11 h-11 rounded-full bg-white text-slate-900 text-xl font-black shadow-xl border border-slate-200 flex items-center justify-center" aria-label="Close video">
                         ×
                     </button>
                 </div>
@@ -209,7 +209,15 @@
                     <video id="detailProcessVideo" controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
                     <div id="detailProcessIframeWrap" class="hidden relative w-full h-full overflow-hidden bg-black">
                         <iframe id="detailProcessIframe" class="w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+                        <!-- Mask top-right pop-out box -->
                         <div class="pointer-events-auto absolute top-0 right-0 w-16 h-16 bg-black z-10" onclick="event.stopPropagation();"></div>
+                    </div>
+                    <!-- Clean universal click-to-open overlay shown in compact state over ALL video types (YouTube, Drive, MP4, etc.) -->
+                    <div id="detailProcessPreviewOverlay" onclick="event.stopPropagation(); expandProcessVideoCard();" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/45 hover:bg-black/35 transition">
+                        <img id="detailProcessPreviewThumb" src="" alt="" class="hidden absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none" />
+                        <div class="relative z-10 w-14 h-14 rounded-full bg-white text-slate-900 flex items-center justify-center text-lg shadow-xl">
+                            <i class="fa-solid fa-play ml-0.5"></i>
+                        </div>
                     </div>
                     <div id="detailProcessVideoFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center text-white space-y-2.5 bg-slate-900">
                         <i class="fa-solid fa-circle-play text-emerald-400 text-2xl"></i>
@@ -2777,12 +2785,17 @@
             document.getElementById('taskDetailScreen').classList.remove('hidden');
         }
 
-        function getEmbedVideoUrl(rawUrl) {
+        function getYouTubeVideoId(rawUrl) {
             const u = String(rawUrl || '').trim();
             if (!u) return '';
             const ytMatch = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-            if (ytMatch && ytMatch[1]) {
-                return `https://www.youtube.com/embed/${ytMatch[1]}?playsinline=1&rel=0&modestbranding=1`;
+            return (ytMatch && ytMatch[1]) ? ytMatch[1] : '';
+        }
+
+        function getEmbedVideoUrl(rawUrl, autoplay = false) {
+            const ytId = getYouTubeVideoId(rawUrl);
+            if (ytId) {
+                return `https://www.youtube.com/embed/${ytId}?playsinline=1&rel=0&modestbranding=1${autoplay ? '&autoplay=1' : ''}`;
             }
             return '';
         }
@@ -2805,10 +2818,15 @@
         let currentProcessVideoIsLandscape = false;
         let currentProcessOriginalUrl = '';
         let currentProcessDriveId = '';
+        let currentProcessYouTubeId = '';
 
         function applyProcessVideoSizeState() {
             const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             const expandBtn = document.getElementById('detailProcessVideoExpandBtn');
+            const previewOverlay = document.getElementById('detailProcessPreviewOverlay');
+            const videoEl = document.getElementById('detailProcessVideo');
+            const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
+            const iframeEl = document.getElementById('detailProcessIframe');
             if (!wrapEl) return;
 
             let backdrop = document.getElementById('detailProcessVideoBackdrop');
@@ -2817,22 +2835,40 @@
                 backdrop.id = 'detailProcessVideoBackdrop';
                 backdrop.className = 'hidden fixed inset-0 z-[109] bg-black/75 backdrop-blur-[2px]';
                 backdrop.setAttribute('aria-hidden', 'true');
-                backdrop.addEventListener('click', toggleProcessVideoExpand);
+                backdrop.addEventListener('click', closeExpandedProcessVideo);
                 document.body.appendChild(backdrop);
             }
 
             if (isProcessVideoExpanded) {
-                // Reference-style expanded player: a centered rounded black video box
-                // over a dimmed screen, with the full video visible and native controls.
                 backdrop.classList.remove('hidden');
                 wrapEl.className = 'fixed z-[110] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-40px)] max-w-[520px] h-[min(72vh,680px)] rounded-[28px] bg-black overflow-hidden shadow-2xl border border-white/20';
                 if (expandBtn) expandBtn.classList.remove('hidden');
+                if (previewOverlay) previewOverlay.classList.add('hidden');
                 document.body.style.overflow = 'hidden';
+
+                // Start playback automatically upon expanding for every video type
+                if (currentProcessYouTubeId && iframeEl) {
+                    const autoUrl = getEmbedVideoUrl(currentProcessOriginalUrl, true);
+                    if (autoUrl && iframeEl.src !== autoUrl) {
+                        iframeEl.src = autoUrl;
+                    }
+                } else if (videoEl && !videoEl.classList.contains('hidden')) {
+                    videoEl.play().catch(() => {});
+                }
             } else {
                 backdrop.classList.add('hidden');
                 wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
                 if (expandBtn) expandBtn.classList.add('hidden');
+                if (previewOverlay) previewOverlay.classList.remove('hidden');
                 document.body.style.overflow = '';
+
+                // Pause playback when closed back to compact preview
+                if (videoEl && !videoEl.paused) {
+                    videoEl.pause();
+                }
+                if (currentProcessYouTubeId && iframeEl) {
+                    iframeEl.src = getEmbedVideoUrl(currentProcessOriginalUrl, false);
+                }
             }
         }
 
@@ -2843,15 +2879,20 @@
             }
         }
 
+        function closeExpandedProcessVideo() {
+            if (isProcessVideoExpanded) {
+                isProcessVideoExpanded = false;
+                applyProcessVideoSizeState();
+            }
+        }
+
         function toggleProcessVideoExpand() {
             isProcessVideoExpanded = !isProcessVideoExpanded;
             applyProcessVideoSizeState();
         }
 
         function handleVideoContainerTap(event) {
-            if (isProcessVideoExpanded) return;
-            // Expand on the preview surface; native video controls remain usable.
-            if (!event || event.target.id === 'detailProcessVideo' || event.target.id === 'detailTaskVideoPlayerWrap') {
+            if (!isProcessVideoExpanded) {
                 expandProcessVideoCard();
             }
         }
@@ -2859,12 +2900,14 @@
         function showProcessVideoFallback(url, msg = 'Tap below to watch the step-by-step video guide.') {
             const videoEl = document.getElementById('detailProcessVideo');
             const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
+            const previewOverlay = document.getElementById('detailProcessPreviewOverlay');
             const expandBtn = document.getElementById('detailProcessVideoExpandBtn');
             const fallbackEl = document.getElementById('detailProcessVideoFallback');
             const fallbackMsg = document.getElementById('detailProcessVideoFallbackMsg');
             const fallbackBtn = document.getElementById('detailProcessVideoFallbackBtn');
             if (videoEl) videoEl.classList.add('hidden');
             if (iframeWrapEl) iframeWrapEl.classList.add('hidden');
+            if (previewOverlay) previewOverlay.classList.add('hidden');
             if (expandBtn) expandBtn.classList.add('hidden');
             if (fallbackMsg) fallbackMsg.innerText = msg;
             if (fallbackBtn) {
@@ -2879,12 +2922,15 @@
             const videoEl = document.getElementById('detailProcessVideo');
             const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
             const iframeEl = document.getElementById('detailProcessIframe');
+            const previewOverlay = document.getElementById('detailProcessPreviewOverlay');
+            const previewThumb = document.getElementById('detailProcessPreviewThumb');
             const fallbackEl = document.getElementById('detailProcessVideoFallback');
             if (!section || !videoEl || !iframeEl || !iframeWrapEl) return;
 
             const cleanUrl = String(rawUrl || '').trim();
             currentProcessOriginalUrl = cleanUrl;
             currentProcessDriveId = getDriveFileId(cleanUrl);
+            currentProcessYouTubeId = getYouTubeVideoId(cleanUrl);
             isProcessVideoExpanded = false;
             currentProcessVideoIsLandscape = false;
             document.body.style.overflow = '';
@@ -2892,6 +2938,10 @@
             videoEl.removeAttribute('src');
             iframeEl.src = '';
             if (fallbackEl) fallbackEl.classList.add('hidden');
+            if (previewThumb) {
+                previewThumb.src = '';
+                previewThumb.classList.add('hidden');
+            }
 
             if (!cleanUrl) {
                 section.classList.add('hidden');
@@ -2901,20 +2951,27 @@
             section.classList.remove('hidden');
             applyProcessVideoSizeState();
 
-            const embedUrl = getEmbedVideoUrl(cleanUrl);
+            const embedUrl = getEmbedVideoUrl(cleanUrl, false);
             if (embedUrl) {
                 videoEl.classList.add('hidden');
                 iframeWrapEl.classList.remove('hidden');
+                if (previewOverlay) previewOverlay.classList.remove('hidden');
+                if (previewThumb && currentProcessYouTubeId) {
+                    previewThumb.src = `https://i.ytimg.com/vi/${currentProcessYouTubeId}/hqdefault.jpg`;
+                    previewThumb.classList.remove('hidden');
+                }
                 iframeEl.src = embedUrl;
             } else if (currentProcessDriveId) {
                 // Play Google Drive video in native HTML5 <video> with clean bottom scrub bar
                 iframeWrapEl.classList.add('hidden');
                 videoEl.classList.remove('hidden');
+                if (previewOverlay) previewOverlay.classList.remove('hidden');
                 videoEl.src = `https://drive.google.com/uc?export=download&id=${currentProcessDriveId}`;
                 videoEl.load();
             } else if (isDirectVideoFileUrl(cleanUrl)) {
                 iframeWrapEl.classList.add('hidden');
                 videoEl.classList.remove('hidden');
+                if (previewOverlay) previewOverlay.classList.remove('hidden');
                 videoEl.src = cleanUrl;
                 videoEl.load();
             } else {
