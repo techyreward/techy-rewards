@@ -201,8 +201,8 @@
                     <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center">
                         <i class="fa-solid fa-circle-play mr-2 text-emerald-600 text-sm"></i> Video Process Guide
                     </h4>
-                    <button type="button" id="detailProcessVideoExpandBtn" onclick="toggleProcessVideoExpand()" class="hidden text-[10px] font-black text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded-full transition">
-                        Minimize
+                    <button type="button" id="detailProcessVideoExpandBtn" onclick="event.stopPropagation(); toggleProcessVideoExpand();" class="hidden fixed top-4 right-4 z-[112] w-11 h-11 rounded-full bg-white text-slate-900 text-xl font-black shadow-xl border border-slate-200" aria-label="Close video">
+                        ×
                     </button>
                 </div>
                 <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap(event)" class="relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
@@ -2811,13 +2811,25 @@
             const expandBtn = document.getElementById('detailProcessVideoExpandBtn');
             if (!wrapEl) return;
 
+            let backdrop = document.getElementById('detailProcessVideoBackdrop');
+            if (!backdrop) {
+                backdrop = document.createElement('div');
+                backdrop.id = 'detailProcessVideoBackdrop';
+                backdrop.className = 'hidden fixed inset-0 z-[109] bg-black/75 backdrop-blur-[2px]';
+                backdrop.setAttribute('aria-hidden', 'true');
+                backdrop.addEventListener('click', toggleProcessVideoExpand);
+                document.body.appendChild(backdrop);
+            }
+
             if (isProcessVideoExpanded) {
-                // Full-screen viewing mode: keep the entire portrait/landscape video visible
-                // and leave the browser's native pause, seek and volume controls available.
-                wrapEl.className = 'fixed inset-0 z-[110] w-screen h-[100dvh] max-h-none rounded-none bg-black overflow-hidden shadow-none border-0 flex items-center justify-center';
+                // Reference-style expanded player: a centered rounded black video box
+                // over a dimmed screen, with the full video visible and native controls.
+                backdrop.classList.remove('hidden');
+                wrapEl.className = 'fixed z-[110] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-40px)] max-w-[520px] h-[min(72vh,680px)] rounded-[28px] bg-black overflow-hidden shadow-2xl border border-white/20';
                 if (expandBtn) expandBtn.classList.remove('hidden');
                 document.body.style.overflow = 'hidden';
             } else {
+                backdrop.classList.add('hidden');
                 wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
                 if (expandBtn) expandBtn.classList.add('hidden');
                 document.body.style.overflow = '';
