@@ -195,20 +195,38 @@
                 </div>
             </div>
 
-            <!-- Optional Offer Process Video Card (Clean, Native & Easy-to-Adjust) -->
+            <!-- Optional Offer Process Video Card (Compact Preview -> Expands Smoothly on Click) -->
             <div id="detailTaskVideoSection" class="hidden bg-white border border-slate-200/90 rounded-3xl p-4 space-y-3 shadow-sm shrink-0">
                 <div class="flex items-center justify-between">
                     <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center">
                         <i class="fa-solid fa-circle-play mr-2 text-emerald-600 text-sm"></i> Video Process Guide
                     </h4>
-                    <button type="button" id="detailProcessVideoFullscreenBtn" onclick="expandProcessVideoFullscreen()" class="inline-flex items-center space-x-1.5 text-[10px] font-black bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full transition">
-                        <span>Full Screen</span>
-                        <i class="fa-solid fa-expand text-[9px]"></i>
-                    </button>
+                    <div class="flex items-center space-x-1.5">
+                        <button type="button" id="detailProcessVideoExpandBtn" onclick="toggleProcessVideoExpand()" class="inline-flex items-center space-x-1 text-[10px] font-black bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full transition">
+                            <span id="detailProcessVideoExpandLabel">Expand</span>
+                            <i id="detailProcessVideoExpandIcon" class="fa-solid fa-up-right-and-down-left-from-center text-[9px]"></i>
+                        </button>
+                        <button type="button" id="detailProcessVideoFullscreenBtn" onclick="expandProcessVideoFullscreen()" class="inline-flex items-center space-x-1 text-[10px] font-black bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full transition">
+                            <span>Full Screen</span>
+                            <i class="fa-solid fa-expand text-[9px]"></i>
+                        </button>
+                    </div>
                 </div>
-                <div id="detailTaskVideoPlayerWrap" class="relative w-full aspect-[4/5] max-h-[380px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60">
-                    <video id="detailProcessVideo" controls controlsList="nodownload" playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
-                    <iframe id="detailProcessIframe" class="hidden w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen webkitallowfullscreen mozallowfullscreen></iframe>
+                <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap()" class="relative w-full h-48 rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
+                    <video id="detailProcessVideo" controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
+                    <!-- Iframe wrapper masks the top-right Google Drive external pop-out icon -->
+                    <div id="detailProcessIframeWrap" class="hidden relative w-full h-full overflow-hidden bg-black">
+                        <iframe id="detailProcessIframe" class="w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen webkitallowfullscreen mozallowfullscreen></iframe>
+                        <!-- Mask overlay to block/hide the top-right Drive pop-out direction box -->
+                        <div class="pointer-events-auto absolute top-0 right-0 w-16 h-16 bg-black z-10" onclick="event.stopPropagation(); toggleProcessVideoExpand();"></div>
+                    </div>
+                    <!-- Clean tap-to-expand overlay shown in compact state -->
+                    <div id="detailProcessTapExpandOverlay" onclick="event.stopPropagation(); expandProcessVideoCard();" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/35 hover:bg-black/25 transition">
+                        <div class="w-14 h-14 rounded-full bg-white/95 text-slate-900 flex items-center justify-center text-lg shadow-xl">
+                            <i class="fa-solid fa-play ml-0.5"></i>
+                        </div>
+                        <span class="mt-2 text-[10px] font-black text-white/90 bg-black/55 px-3 py-1 rounded-full tracking-wide">Tap to Watch &amp; Expand</span>
+                    </div>
                     <div id="detailProcessVideoFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center text-white space-y-2.5 bg-slate-900">
                         <i class="fa-solid fa-circle-play text-emerald-400 text-2xl"></i>
                         <p id="detailProcessVideoFallbackMsg" class="text-xs font-bold text-slate-200">Tap below to watch the step-by-step video guide.</p>
@@ -2800,14 +2818,69 @@
             return /\.(mp4|webm|ogg|mov|m4v)$/.test(clean);
         }
 
+        let isProcessVideoExpanded = false;
+        let currentProcessVideoIsLandscape = false;
+
+        function applyProcessVideoSizeState() {
+            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
+            const overlayEl = document.getElementById('detailProcessTapExpandOverlay');
+            const expandLabel = document.getElementById('detailProcessVideoExpandLabel');
+            const expandIcon = document.getElementById('detailProcessVideoExpandIcon');
+            if (!wrapEl) return;
+
+            if (isProcessVideoExpanded) {
+                wrapEl.className = currentProcessVideoIsLandscape
+                    ? 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out'
+                    : 'relative w-full h-[460px] rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out';
+                if (overlayEl) overlayEl.classList.add('hidden');
+                if (expandLabel) expandLabel.innerText = 'Minimize';
+                if (expandIcon) expandIcon.className = 'fa-solid fa-down-left-and-up-right-to-center text-[9px]';
+            } else {
+                wrapEl.className = 'relative w-full h-48 rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
+                if (overlayEl) overlayEl.classList.remove('hidden');
+                if (expandLabel) expandLabel.innerText = 'Expand';
+                if (expandIcon) expandIcon.className = 'fa-solid fa-up-right-and-down-left-from-center text-[9px]';
+            }
+        }
+
+        function expandProcessVideoCard() {
+            if (!isProcessVideoExpanded) {
+                isProcessVideoExpanded = true;
+                applyProcessVideoSizeState();
+            }
+            const videoEl = document.getElementById('detailProcessVideo');
+            if (videoEl && !videoEl.classList.contains('hidden') && videoEl.paused) {
+                videoEl.play().catch(() => {});
+            }
+        }
+
+        function toggleProcessVideoExpand() {
+            isProcessVideoExpanded = !isProcessVideoExpanded;
+            applyProcessVideoSizeState();
+            if (isProcessVideoExpanded) {
+                const videoEl = document.getElementById('detailProcessVideo');
+                if (videoEl && !videoEl.classList.contains('hidden') && videoEl.paused) {
+                    videoEl.play().catch(() => {});
+                }
+            }
+        }
+
+        function handleVideoContainerTap() {
+            if (!isProcessVideoExpanded) {
+                expandProcessVideoCard();
+            }
+        }
+
         function showProcessVideoFallback(url, msg = 'Tap below to watch the step-by-step video guide.') {
             const videoEl = document.getElementById('detailProcessVideo');
-            const iframeEl = document.getElementById('detailProcessIframe');
+            const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
+            const overlayEl = document.getElementById('detailProcessTapExpandOverlay');
             const fallbackEl = document.getElementById('detailProcessVideoFallback');
             const fallbackMsg = document.getElementById('detailProcessVideoFallbackMsg');
             const fallbackBtn = document.getElementById('detailProcessVideoFallbackBtn');
             if (videoEl) videoEl.classList.add('hidden');
-            if (iframeEl) iframeEl.classList.add('hidden');
+            if (iframeWrapEl) iframeWrapEl.classList.add('hidden');
+            if (overlayEl) overlayEl.classList.add('hidden');
             if (fallbackMsg) fallbackMsg.innerText = msg;
             if (fallbackBtn) {
                 fallbackBtn.href = url || '#';
@@ -2817,14 +2890,16 @@
         }
 
         function expandProcessVideoFullscreen() {
+            expandProcessVideoCard();
             const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             const videoEl = document.getElementById('detailProcessVideo');
+            const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
             const iframeEl = document.getElementById('detailProcessIframe');
             const fallbackBtn = document.getElementById('detailProcessVideoFallbackBtn');
 
             const target = (!videoEl.classList.contains('hidden'))
                 ? videoEl
-                : ((!iframeEl.classList.contains('hidden')) ? iframeEl : wrapEl);
+                : ((!iframeWrapEl.classList.contains('hidden')) ? iframeEl : wrapEl);
 
             if (!target) return;
 
@@ -2847,21 +2922,22 @@
 
         function setupDetailProcessVideo(rawUrl) {
             const section = document.getElementById('detailTaskVideoSection');
-            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             const videoEl = document.getElementById('detailProcessVideo');
+            const iframeWrapEl = document.getElementById('detailProcessIframeWrap');
             const iframeEl = document.getElementById('detailProcessIframe');
+            const overlayEl = document.getElementById('detailProcessTapExpandOverlay');
             const fallbackEl = document.getElementById('detailProcessVideoFallback');
             const fsBtn = document.getElementById('detailProcessVideoFullscreenBtn');
-            if (!section || !videoEl || !iframeEl) return;
+            const expandBtn = document.getElementById('detailProcessVideoExpandBtn');
+            if (!section || !videoEl || !iframeEl || !iframeWrapEl) return;
 
             const cleanUrl = String(rawUrl || '').trim();
+            isProcessVideoExpanded = false;
+            currentProcessVideoIsLandscape = false;
             videoEl.pause();
             videoEl.removeAttribute('src');
             iframeEl.src = '';
             if (fallbackEl) fallbackEl.classList.add('hidden');
-            if (wrapEl) {
-                wrapEl.className = 'relative w-full aspect-[4/5] max-h-[380px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
-            }
 
             if (!cleanUrl) {
                 section.classList.add('hidden');
@@ -2869,37 +2945,45 @@
             }
 
             section.classList.remove('hidden');
+            applyProcessVideoSizeState();
+
             const embedUrl = getEmbedVideoUrl(cleanUrl);
             if (embedUrl) {
                 videoEl.classList.add('hidden');
-                iframeEl.classList.remove('hidden');
+                iframeWrapEl.classList.remove('hidden');
+                if (overlayEl) overlayEl.classList.remove('hidden');
                 if (fsBtn) fsBtn.classList.remove('hidden');
+                if (expandBtn) expandBtn.classList.remove('hidden');
                 iframeEl.src = embedUrl;
             } else if (isDirectVideoFileUrl(cleanUrl)) {
-                iframeEl.classList.add('hidden');
+                iframeWrapEl.classList.add('hidden');
                 videoEl.classList.remove('hidden');
+                if (overlayEl) overlayEl.classList.remove('hidden');
                 if (fsBtn) fsBtn.classList.remove('hidden');
+                if (expandBtn) expandBtn.classList.remove('hidden');
                 videoEl.src = cleanUrl;
                 videoEl.load();
             } else {
                 if (fsBtn) fsBtn.classList.add('hidden');
-                if (wrapEl) {
-                    wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
-                }
+                if (expandBtn) expandBtn.classList.add('hidden');
                 showProcessVideoFallback(cleanUrl, 'Tap below to watch the step-by-step video guide.');
             }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
             const videoEl = document.getElementById('detailProcessVideo');
-            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             if (!videoEl) return;
+            videoEl.addEventListener('play', () => {
+                if (!isProcessVideoExpanded) {
+                    isProcessVideoExpanded = true;
+                    applyProcessVideoSizeState();
+                }
+            });
             videoEl.addEventListener('loadedmetadata', () => {
-                if (!wrapEl || !videoEl.videoWidth || !videoEl.videoHeight) return;
-                if (videoEl.videoWidth > videoEl.videoHeight) {
-                    wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
-                } else {
-                    wrapEl.className = 'relative w-full aspect-[4/5] max-h-[420px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
+                if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+                currentProcessVideoIsLandscape = videoEl.videoWidth > videoEl.videoHeight;
+                if (isProcessVideoExpanded) {
+                    applyProcessVideoSizeState();
                 }
             });
             videoEl.addEventListener('error', () => {
