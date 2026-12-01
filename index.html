@@ -201,14 +201,14 @@
                     <h4 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center">
                         <i class="fa-solid fa-circle-play mr-2 text-emerald-600 text-sm"></i> Video Process Guide
                     </h4>
-                    <a id="detailProcessVideoExternalLink" href="#" target="_blank" onclick="return openTelegramTarget(event, this.href)" class="inline-flex items-center space-x-1 text-[10px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full transition">
+                    <button type="button" id="detailProcessVideoFullscreenBtn" onclick="expandProcessVideoFullscreen()" class="inline-flex items-center space-x-1.5 text-[10px] font-black bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full transition">
                         <span>Full Screen</span>
-                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
-                    </a>
+                        <i class="fa-solid fa-expand text-[9px]"></i>
+                    </button>
                 </div>
-                <div id="detailTaskVideoPlayerWrap" class="relative w-full aspect-video rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60">
-                    <video id="detailProcessVideo" controls controlsList="nodownload" playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
-                    <iframe id="detailProcessIframe" class="hidden w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+                <div id="detailTaskVideoPlayerWrap" class="relative w-full aspect-[4/5] max-h-[380px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60">
+                    <video id="detailProcessVideo" controls controlsList="nodownload" playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
+                    <iframe id="detailProcessIframe" class="hidden w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen webkitallowfullscreen mozallowfullscreen></iframe>
                     <div id="detailProcessVideoFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center text-white space-y-2.5 bg-slate-900">
                         <i class="fa-solid fa-circle-play text-emerald-400 text-2xl"></i>
                         <p id="detailProcessVideoFallbackMsg" class="text-xs font-bold text-slate-200">Tap below to watch the step-by-step video guide.</p>
@@ -2816,12 +2816,42 @@
             if (fallbackEl) fallbackEl.classList.remove('hidden');
         }
 
+        function expandProcessVideoFullscreen() {
+            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
+            const videoEl = document.getElementById('detailProcessVideo');
+            const iframeEl = document.getElementById('detailProcessIframe');
+            const fallbackBtn = document.getElementById('detailProcessVideoFallbackBtn');
+
+            const target = (!videoEl.classList.contains('hidden'))
+                ? videoEl
+                : ((!iframeEl.classList.contains('hidden')) ? iframeEl : wrapEl);
+
+            if (!target) return;
+
+            if (typeof target.requestFullscreen === 'function') {
+                target.requestFullscreen().catch(() => {
+                    if (wrapEl && typeof wrapEl.requestFullscreen === 'function') {
+                        wrapEl.requestFullscreen().catch(() => {});
+                    }
+                });
+            } else if (typeof target.webkitEnterFullscreen === 'function') {
+                target.webkitEnterFullscreen();
+            } else if (typeof target.webkitRequestFullscreen === 'function') {
+                target.webkitRequestFullscreen();
+            } else if (wrapEl && typeof wrapEl.webkitRequestFullscreen === 'function') {
+                wrapEl.webkitRequestFullscreen();
+            } else if (fallbackBtn && fallbackBtn.href && fallbackBtn.href !== '#') {
+                openTelegramTarget(null, fallbackBtn.href);
+            }
+        }
+
         function setupDetailProcessVideo(rawUrl) {
             const section = document.getElementById('detailTaskVideoSection');
+            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             const videoEl = document.getElementById('detailProcessVideo');
             const iframeEl = document.getElementById('detailProcessIframe');
             const fallbackEl = document.getElementById('detailProcessVideoFallback');
-            const extHeaderLink = document.getElementById('detailProcessVideoExternalLink');
+            const fsBtn = document.getElementById('detailProcessVideoFullscreenBtn');
             if (!section || !videoEl || !iframeEl) return;
 
             const cleanUrl = String(rawUrl || '').trim();
@@ -2829,14 +2859,13 @@
             videoEl.removeAttribute('src');
             iframeEl.src = '';
             if (fallbackEl) fallbackEl.classList.add('hidden');
+            if (wrapEl) {
+                wrapEl.className = 'relative w-full aspect-[4/5] max-h-[380px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
+            }
 
             if (!cleanUrl) {
                 section.classList.add('hidden');
                 return;
-            }
-
-            if (extHeaderLink) {
-                extHeaderLink.href = cleanUrl;
             }
 
             section.classList.remove('hidden');
@@ -2844,20 +2873,35 @@
             if (embedUrl) {
                 videoEl.classList.add('hidden');
                 iframeEl.classList.remove('hidden');
+                if (fsBtn) fsBtn.classList.remove('hidden');
                 iframeEl.src = embedUrl;
             } else if (isDirectVideoFileUrl(cleanUrl)) {
                 iframeEl.classList.add('hidden');
                 videoEl.classList.remove('hidden');
+                if (fsBtn) fsBtn.classList.remove('hidden');
                 videoEl.src = cleanUrl;
                 videoEl.load();
             } else {
+                if (fsBtn) fsBtn.classList.add('hidden');
+                if (wrapEl) {
+                    wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
+                }
                 showProcessVideoFallback(cleanUrl, 'Tap below to watch the step-by-step video guide.');
             }
         }
 
         document.addEventListener('DOMContentLoaded', () => {
             const videoEl = document.getElementById('detailProcessVideo');
+            const wrapEl = document.getElementById('detailTaskVideoPlayerWrap');
             if (!videoEl) return;
+            videoEl.addEventListener('loadedmetadata', () => {
+                if (!wrapEl || !videoEl.videoWidth || !videoEl.videoHeight) return;
+                if (videoEl.videoWidth > videoEl.videoHeight) {
+                    wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
+                } else {
+                    wrapEl.className = 'relative w-full aspect-[4/5] max-h-[420px] rounded-2xl bg-slate-950 overflow-hidden shadow-inner border border-slate-200/60';
+                }
+            });
             videoEl.addEventListener('error', () => {
                 const src = videoEl.getAttribute('src');
                 if (src) {
