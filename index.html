@@ -205,7 +205,7 @@
                         Minimize
                     </button>
                 </div>
-                <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap()" class="relative w-full h-44 rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
+                <div id="detailTaskVideoPlayerWrap" onclick="handleVideoContainerTap()" class="relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer">
                     <video id="detailProcessVideo" controls controlsList="nodownload noplaybackrate" disablePictureInPicture playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
                     <div id="detailProcessIframeWrap" class="hidden relative w-full h-full overflow-hidden bg-black">
                         <iframe id="detailProcessIframe" class="w-full h-full border-0 bg-black" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
@@ -2412,7 +2412,7 @@
                                 <div class="space-y-1 min-w-0">
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         ${shouldShowPrimeBadge(task) ? `<span class="text-[9px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full uppercase tracking-wider">PRIME</span>` : ''}
-                                        ${task.hasInstallTracking ? `<span class="text-[9px] font-black text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full uppercase tracking-wider">Install Tracking</span>` : ''}
+                                        ${task.excludeFromReferral ? `<span class="text-[9px] font-black text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full uppercase tracking-wider">No Referral Commission</span>` : ''}
                                     </div>
                                     <h4 class="font-black text-slate-900 text-sm tracking-wide group-hover:text-emerald-600 transition-colors truncate">${escapeHtml(task.title)}</h4>
                                     <p class="text-xs text-slate-500 truncate">${escapeHtml(task.desc)}</p>
@@ -2424,12 +2424,6 @@
                                 </span>
                             </div>
                         </div>
-                        ${task.excludeFromReferral ? `
-                            <div class="flex items-center space-x-1.5 bg-amber-50 border border-amber-200/90 text-amber-900 px-2.5 py-1.5 rounded-xl text-[10px] font-bold">
-                                <i class="fa-solid fa-circle-exclamation text-amber-600 shrink-0"></i>
-                                <span>Note: No referral commission or referral task count for this offer.</span>
-                            </div>
-                        ` : ''}
                     </div>
                 `).join('');
             }
@@ -2819,11 +2813,11 @@
 
             if (isProcessVideoExpanded) {
                 wrapEl.className = currentProcessVideoIsLandscape
-                    ? 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out'
-                    : 'relative w-full h-80 rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out';
+                    ? 'relative w-full aspect-video max-h-[70vh] rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out'
+                    : 'relative w-full h-[min(70vh,36rem)] rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out';
                 if (expandBtn) expandBtn.classList.remove('hidden');
             } else {
-                wrapEl.className = 'relative w-full h-44 rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
+                wrapEl.className = 'relative w-full aspect-video rounded-2xl bg-black overflow-hidden shadow-inner border border-slate-200/60 transition-all duration-300 ease-out cursor-pointer';
                 if (expandBtn) expandBtn.classList.add('hidden');
             }
         }
