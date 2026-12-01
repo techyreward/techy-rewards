@@ -2989,12 +2989,6 @@
                 }
             });
             videoEl.addEventListener('error', () => {
-                if (currentProcessDriveId && iframeWrapEl && iframeEl) {
-                    videoEl.classList.add('hidden');
-                    iframeWrapEl.classList.remove('hidden');
-                    iframeEl.src = `https://drive.google.com/file/d/${currentProcessDriveId}/preview`;
-                    return;
-                }
                 const src = videoEl.getAttribute('src');
                 if (src) {
                     showProcessVideoFallback(currentProcessOriginalUrl || src, 'Unable to play video inline. Tap below to open it.');
