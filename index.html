@@ -483,6 +483,7 @@
                     <h3 class="font-black text-slate-900 text-xs uppercase tracking-wider">Active Offers</h3>
                     <button onclick="openMyOffersScreen()" class="inline-flex items-center space-x-1.5 bg-white hover:border-emerald-500/50 active:scale-[0.98] border border-slate-200 px-3 py-1.5 rounded-xl shadow-sm transition">
                         <span class="font-black text-slate-800 text-[11px]">My Offers</span>
+                        <span id="ongoingOffersRedBadge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black inline-flex items-center justify-center leading-none">0</span>
                         
                         <i class="fa-solid fa-arrow-right text-emerald-600 text-[10px]"></i>
                     </button>
@@ -1107,7 +1108,22 @@
                 </div>
             `;
         }
+function updateOngoingOffersBadge() {
+    const badge = document.getElementById('ongoingOffersRedBadge');
+    if (!badge) return;
 
+    const ongoingCount = getMergedTasks().filter(t => t.status === 'started').length;
+    updateOngoingOffersBadge();
+        
+    if (ongoingCount > 0) {
+        badge.innerText = String(ongoingCount);
+        badge.classList.remove('hidden');
+    } else {
+        badge.innerText = '0';
+        badge.classList.add('hidden');
+    }
+        }
+        
         function getCanvasFingerprintPart() {
             try {
                 const canvas = document.createElement('canvas');
