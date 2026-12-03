@@ -2318,6 +2318,7 @@
                 hydrateInstantCache(activeAccountId);
 
                 await resolveAndBindDeviceAccount();
+                await enforceChannelJoinOrRedirectToBot();
                 await loadInfluencerCampaignIfPresent();
 
                 if (activeAccountId !== auth.currentUser.uid) {
@@ -2355,6 +2356,38 @@
                     '</p></div>';
             }
         };
+
+        async function enforceChannelJoinOrRedirectToBot() {
+            const tg = window.Telegram?.WebApp;
+            const userId = currentTelegramUser?.id || tg?.initDataUnsafe?.user?.id;
+            if (!userId) return;
+
+            const botStartJoinUrl = `https://t.me/${BOT_USERNAME}?start=join`;
+            const checkJoinUrl = `https://techy-bot-welcome.studywithkhan3667.workers.dev/check-join?user_id=${encodeURIComponent(userId)}`;
+
+            try {
+                const res = await fetch(checkJoinUrl, { cache: 'no-store' });
+                const data = await res.json();
+
+                if (!data.joined) {
+                    if (tg && typeof tg.openTelegramLink === 'function') {
+                        tg.openTelegramLink(botStartJoinUrl);
+                    } else {
+                        window.location.href = botStartJoinUrl;
+                    }
+                    if (tg && typeof tg.close === 'function') {
+                        tg.close();
+                    }
+                    throw new Error("CHANNEL_NOT_JOINED_REDIRECT");
+                }
+            } catch (err) {
+                if (String(err?.message || '').includes("CHANNEL_NOT_JOINED_REDIRECT")) {
+                    throw err;
+                }
+                console.warn("Channel join check note:", err.message);
+            }
+        }
+
 
         function initUserData() {
             const usernameEl = document.getElementById('profileUsernameText');
@@ -2436,6 +2469,20 @@
                         </div>
                     </div>
                 `).join('');
+            }
+        }
+
+        function toggleDetailStepsShutter(taskId, extraCount) {
+            const panel = document.getElementById(`detailStepsShutter_${taskId}`);
+            const chev = document.getElementById(`detailStepsChevron_${taskId}`);
+            const label = document.getElementById(`detailStepsToggleText_${taskId}`);
+            if (!panel) return;
+            const isHidden = panel.classList.toggle('hidden');
+            if (chev) chev.classList.toggle('rotate-180', !isHidden);
+            if (label) {
+                label.innerText = isHidden
+                    ? `Show ${extraCount} More Step${extraCount === 1 ? '' : 's'}`
+                    : 'Hide Extra Steps';
             }
         }
 
@@ -2611,13 +2658,13 @@
                             : 'bg-rose-50/95 hover:bg-rose-100/80 border-rose-300/90 text-rose-800';
                         trackingHtml = `
                             <div onclick="event.stopPropagation()" class="px-1 space-y-1.5">
-                                <button type="button" onclick="toggleTaskTrackingShutter('${task.id}')" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl ${shutterBtnCls} border text-[11px] font-semibold transition">
+                                <button type="button" onclick="toggleTaskTrackingShutter('${task.id}')" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl ${shutterBtnCls} border text-[11px] font-bold transition">
                                     <span class="truncate flex items-center gap-1.5">
                                         ${allChecked ? '' : '<i class="fa-solid fa-circle-exclamation text-rose-500 text-xs shrink-0"></i>'}
-                                        <span class="truncate">${escapeHtml(trackingMsgs[0].text || '')}</span>
+                                        <span class="truncate">Tracking Messages (${trackingMsgs.length})</span>
                                     </span>
                                     <span class="inline-flex items-center gap-1 shrink-0 ml-2 text-[10px] opacity-80">
-                                        <span>+${trackingMsgs.length - 1}</span>
+                                        <span>${trackingMsgs.length}</span>
                                         <i id="${chevronId}" class="fa-solid fa-chevron-down text-[9px] transition-transform duration-200"></i>
                                     </span>
                                 </button>
@@ -2776,12 +2823,34 @@
                     <span>Referral Notice: Completing this offer does not count toward referral tasks or generate referral commission.</span>
                    </div>`
                 : '';
-            conditionsContainer.innerHTML = refNoticeHtml + task.conditions.map((c, index) => `
+            const stepsList = Array.isArray(task.conditions) ? task.conditions : [];
+            const renderStepRow = (c, index) => `
                 <div class="flex items-start space-x-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
                     <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">${index + 1}</span>
                     <p class="leading-relaxed text-slate-700">${escapeHtml(c)}</p>
                 </div>
-            `).join('');
+            `;
+            let stepsHtml = '';
+            if (stepsList.length > 3) {
+                const firstThreeHtml = stepsList.slice(0, 3).map((c, idx) => renderStepRow(c, idx)).join('');
+                const extraSteps = stepsList.slice(3);
+                const shutterId = `detailStepsShutter_${task.id}`;
+                const chevronId = `detailStepsChevron_${task.id}`;
+                const toggleBtnId = `detailStepsToggleText_${task.id}`;
+                stepsHtml = `
+                    ${firstThreeHtml}
+                    <div id="${shutterId}" class="hidden space-y-2.5">
+                        ${extraSteps.map((c, idx) => renderStepRow(c, idx + 3)).join('')}
+                    </div>
+                    <button type="button" onclick="toggleDetailStepsShutter('${task.id}', ${extraSteps.length})" class="w-full py-2.5 px-3.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/90 text-emerald-800 font-black text-xs flex items-center justify-between transition">
+                        <span id="${toggleBtnId}">Show ${extraSteps.length} More Step${extraSteps.length === 1 ? '' : 's'}</span>
+                        <i id="${chevronId}" class="fa-solid fa-chevron-down text-xs transition-transform duration-200"></i>
+                    </button>
+                `;
+            } else {
+                stepsHtml = stepsList.map((c, idx) => renderStepRow(c, idx)).join('');
+            }
+            conditionsContainer.innerHTML = refNoticeHtml + stepsHtml;
 
             setupDetailProcessVideo(task.videoUrl || '');
             document.getElementById('taskDetailScreen').classList.remove('hidden');
