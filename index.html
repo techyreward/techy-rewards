@@ -2349,6 +2349,9 @@
                     showHardDeviceLockScreen(msg.replace(/^LOCKED_[A-Z_]+:\s*/, ""));
                     return;
                 }
+                if (msg.includes("CHANNEL_NOT_JOINED_REDIRECT")) {
+                    return;
+                }
                 document.body.innerHTML =
                     '<div style="padding:25px;text-align:center;color:#fff;background:#111;min-height:100vh;">' +
                     '<h2>Login Error</h2><p>' +
@@ -2365,26 +2368,38 @@
             const botStartJoinUrl = `https://t.me/${BOT_USERNAME}?start=join`;
             const checkJoinUrl = `https://techy-bot-welcome.studywithkhan3667.workers.dev/check-join?user_id=${encodeURIComponent(userId)}`;
 
+            let joined = false;
             try {
                 const res = await fetch(checkJoinUrl, { cache: 'no-store' });
                 const data = await res.json();
-
-                if (!data.joined) {
-                    if (tg && typeof tg.openTelegramLink === 'function') {
-                        tg.openTelegramLink(botStartJoinUrl);
-                    } else {
-                        window.location.href = botStartJoinUrl;
-                    }
-                    if (tg && typeof tg.close === 'function') {
-                        tg.close();
-                    }
-                    throw new Error("CHANNEL_NOT_JOINED_REDIRECT");
-                }
+                joined = Boolean(data && data.joined === true);
             } catch (err) {
-                if (String(err?.message || '').includes("CHANNEL_NOT_JOINED_REDIRECT")) {
-                    throw err;
+                console.warn("Channel join check failed, redirecting to bot:", err.message);
+                joined = false;
+            }
+
+            if (!joined) {
+                hideWallpaperScreen();
+                document.body.innerHTML = `
+                    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0f172a;color:#fff;font-family:Inter,sans-serif;text-align:center;">
+                        <div style="max-width:340px;width:100%;background:#ffffff;color:#0f172a;border-radius:24px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,0.35);">
+                            <h2 style="margin:0 0 8px;font-size:18px;font-weight:800;">Join Channel First</h2>
+                            <p style="margin:0 0 18px;font-size:13px;color:#475569;line-height:1.5;">Redirecting you to @${BOT_USERNAME} to verify your channel join...</p>
+                            <a href="${botStartJoinUrl}" style="display:inline-block;padding:12px 18px;border-radius:14px;background:#10b981;color:#fff;font-weight:700;font-size:13px;text-decoration:none;">Open Bot to Verify</a>
+                        </div>
+                    </div>
+                `;
+                if (tg && typeof tg.openTelegramLink === 'function') {
+                    tg.openTelegramLink(botStartJoinUrl);
+                } else {
+                    window.location.href = botStartJoinUrl;
                 }
-                console.warn("Channel join check note:", err.message);
+                setTimeout(() => {
+                    try {
+                        if (tg && typeof tg.close === 'function') tg.close();
+                    } catch (_) {}
+                }, 400);
+                throw new Error("CHANNEL_NOT_JOINED_REDIRECT");
             }
         }
 
